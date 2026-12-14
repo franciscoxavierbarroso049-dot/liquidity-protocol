@@ -1,0 +1,19 @@
+# Dependências e builds locais
+node_modules/
+cache/
+artifacts/
+typechain-types/
+
+# Segredos e variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# Logs e ficheiros temporários do sistema / IDE
+*.log
+.DS_Store
+Thumbs.db
+deployments
+node_modules/
+cache/
+artifacts/
