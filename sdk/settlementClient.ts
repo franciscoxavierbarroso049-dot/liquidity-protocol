@@ -10,6 +10,11 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { base } from "viem/chains";
+import {
+  buildCanonicalProofHash,
+  validateSettlementBeforeConfirm,
+  type ReceiverInstruction,
+} from "./agentGuardClient.js";
 
 export const USDC_BASE_MAINNET: Address = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const SETTLEMENT_ENGINE_BASE_MAINNET: Address =
@@ -205,6 +210,11 @@ export class SettlementSDK {
       throw new Error("Conta nao inicializada no walletClient.");
     }
 
+    const numericFee = Number(feeUsdc);
+    if (!Number.isFinite(numericFee) || numericFee < 0) {
+      throw new Error("Taxa de operacao (feeUsdc) invalida.");
+    }
+
     const cleanCorridor = corridor.trim();
     const aml = this.evaluateAmlRisk({
       amountUsdc,
@@ -246,13 +256,49 @@ export class SettlementSDK {
     return { approveTxHash, createTxHash, orderId, aml };
   }
 
-  async confirmSettlement(orderId: Hex, localReceiptId: string) {
+  async confirmSettlement(
+    orderId: Hex,
+    localReceiptId: string,
+    guard?: {
+      receiver: ReceiverInstruction;
+      receiverAgentCode: string;
+      receiverAgentWallet: Address;
+      minCollateralRaw: bigint;
+      isEligibleAgent: (wallet: `0x${string}`, minCollateral: bigint) => Promise<boolean>;
+      usedProofHashes: Set<string>;
+    }
+  ) {
     const account = this.walletClient.account;
     if (!account) {
       throw new Error("Conta nao inicializada no walletClient.");
     }
 
-    const proofHash = keccak256(toHex(localReceiptId));
+    let proofHash: Hex;
+
+    if (guard) {
+      const candidateHash = buildCanonicalProofHash({
+        receiver: guard.receiver,
+        receiverAgentCode: guard.receiverAgentCode,
+        receiverAgentWallet: guard.receiverAgentWallet,
+        externalReceiptRef: localReceiptId,
+      });
+
+      proofHash = await validateSettlementBeforeConfirm({
+        input: {
+          orderId: guard.receiver.orderId,
+          receiver: guard.receiver,
+          receiverAgentCode: guard.receiverAgentCode,
+          receiverAgentWallet: guard.receiverAgentWallet,
+          externalReceiptRef: localReceiptId,
+          submittedProofHash: candidateHash,
+          minCollateralRaw: guard.minCollateralRaw,
+        },
+        isEligibleAgent: guard.isEligibleAgent,
+        usedProofHashes: guard.usedProofHashes,
+      });
+    } else {
+      proofHash = keccak256(toHex(localReceiptId));
+    }
 
     const settleTxHash = await this.walletClient.writeContract({
       account,

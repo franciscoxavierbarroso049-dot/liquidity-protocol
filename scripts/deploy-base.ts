@@ -56,6 +56,7 @@ async function main() {
   const vaultArtifact = readArtifact("LiquidityPoolVault.sol", "LiquidityPoolVault");
   const routerArtifact = readArtifact("FeeRouter.sol", "FeeRouter");
   const engineArtifact = readArtifact("SettlementEngine.sol", "SettlementEngine");
+  const registryArtifact = readArtifact("AgentRegistry.sol", "AgentRegistry");
 
   // 1. Deploy LiquidityPoolVault
   const vaultHash = await walletClient.deployContract({
@@ -96,7 +97,20 @@ async function main() {
   const engineAddress = getAddress(engineReceipt.contractAddress);
   console.log(`SettlementEngine publicado em: ${engineAddress}`);
 
-  // 4. Ligar SettlementEngine no LiquidityPoolVault
+  // 4. Deploy AgentRegistry
+  const registryHash = await walletClient.deployContract({
+    abi: registryArtifact.abi,
+    bytecode: registryArtifact.bytecode,
+    args: [BASE_MAINNET_USDC],
+  });
+  const registryReceipt = await publicClient.waitForTransactionReceipt({ hash: registryHash });
+  if (!registryReceipt.contractAddress) {
+    throw new Error("Falha ao obter endereco de AgentRegistry.");
+  }
+  const registryAddress = getAddress(registryReceipt.contractAddress);
+  console.log(`AgentRegistry publicado em: ${registryAddress}`);
+
+  // 5. Ligar SettlementEngine no LiquidityPoolVault
   const txSetVaultEngine = await walletClient.writeContract({
     address: vaultAddress,
     abi: vaultArtifact.abi,
@@ -106,7 +120,7 @@ async function main() {
   await publicClient.waitForTransactionReceipt({ hash: txSetVaultEngine });
   console.log(`vault.setSettlementEngine concluido (tx: ${txSetVaultEngine})`);
 
-  // 5. Ligar SettlementEngine no FeeRouter
+  // 6. Ligar SettlementEngine no FeeRouter
   const txSetRouterEngine = await walletClient.writeContract({
     address: routerAddress,
     abi: routerArtifact.abi,
@@ -127,6 +141,7 @@ async function main() {
         liquidityPoolVault: vaultAddress,
         feeRouter: routerAddress,
         settlementEngine: engineAddress,
+        agentRegistry: registryAddress,
       },
       null,
       2
