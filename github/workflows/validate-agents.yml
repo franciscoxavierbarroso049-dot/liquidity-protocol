@@ -1,0 +1,36 @@
+name: Validate Community Agents
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "agents/*.json"
+      - "scripts/validate-agents.mjs"
+      - ".github/workflows/validate-agents.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-agents:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate agent directory & Base Mainnet registry
+        env:
+          BASE_MAINNET_RPC_URL: ${{ vars.BASE_MAINNET_RPC_URL || 'https://mainnet.base.org' }}
+          AGENT_REGISTRY_ADDRESS: ${{ vars.AGENT_REGISTRY_ADDRESS || '0x8d16C08c7E2A8988c06282bESabaFab671744a6d' }}
+          REQUIRE_ELIGIBLE_ONCHAIN: ${{ vars.REQUIRE_ELIGIBLE_ONCHAIN || 'false' }}
+        run: node scripts/validate-agents.mjs
